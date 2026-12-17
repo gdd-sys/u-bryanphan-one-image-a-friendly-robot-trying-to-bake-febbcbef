@@ -69,6 +69,23 @@ def check_chunks(path):
     return kinds
 
 
+def check_ihdr(path, chunks):
+    """Sanity-check the IHDR fields and that image data is present."""
+    assert b"IDAT" in chunks, "entry.png has no IDAT image data"
+    with open(path, "rb") as fh:
+        head = fh.read(33)
+    # IHDR body: width, height, bit depth, colour type, compression,
+    # filter, interlace -- the last three must be 0, 0, and 0 or 1.
+    bit_depth, colour_type = head[24], head[25]
+    assert bit_depth in (1, 2, 4, 8, 16), f"odd bit depth {bit_depth}"
+    assert colour_type in (0, 2, 3, 4, 6), f"odd colour type {colour_type}"
+    assert head[26] == 0 and head[27] == 0, "bad compression/filter byte"
+    assert head[28] in (0, 1), "bad interlace byte"
+    if colour_type == 3:
+        assert b"PLTE" in chunks, "palette image without a PLTE chunk"
+    return bit_depth, colour_type
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -83,6 +100,7 @@ def main():
         return 1
     size, width, height = check_png(SOURCE)
     chunks = check_chunks(SOURCE)
+    check_ihdr(SOURCE, chunks)
     print(f"PNG chunks verified: {len(chunks)} chunks, IHDR..IEND, CRCs intact")
     print(f"entry.png checked: PNG {width}x{height}, {size} bytes, within gate limits")
     os.makedirs(OUT_DIR, exist_ok=True)
