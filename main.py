@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""One Image: A Friendly Robot Trying to Bake Bread — make.fun entry.
+
+The entry image is entry.png beside this file: a tiny earnest round
+kitchen robot, dusted in flour with flour handprints on its cheeks and a
+crooked chef hat, balancing on one foot on a wooden stool while proudly
+hoisting a hilariously lopsided, steaming sourdough loaf bigger than
+itself. Warm 3D animated-film concept style, one clear comic idea.
+
+This program copies entry.png to /output/entry.png and verifies the
+copy byte-for-byte with sha256. Standard library only, no network.
+"""
+
+import binascii
+import hashlib
+import os
+import shutil
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SOURCE = os.path.join(HERE, "entry.png")
+OUT_DIR = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+DEST = os.path.join(OUT_DIR, "entry.png")
+
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+MAX_BYTES = 1024 * 1024
+WIDTH = HEIGHT = 1024
+
+
+def check_png(path):
+    """Assert the file is a 1024x1024 PNG within the gate's size limit."""
+    size = os.path.getsize(path)
+    assert 0 < size <= MAX_BYTES, f"entry.png is {size} bytes (max {MAX_BYTES})"
+    with open(path, "rb") as fh:
+        head = fh.read(24)
+    assert head[:8] == PNG_MAGIC, "entry.png is not a PNG"
+    width, height = struct.unpack(">II", head[16:24])
+    assert (width, height) == (WIDTH, HEIGHT), (
+        f"entry.png is {width}x{height} (need {WIDTH}x{HEIGHT})"
+    )
+    return size, width, height
+
+
+def check_chunks(path):
+    """Walk the PNG chunk list: IHDR first, IEND last, CRCs intact."""
+    with open(path, "rb") as fh:
+        data = fh.read()
+    assert data[:8] == PNG_MAGIC, "bad PNG signature"
+    pos = 8
+    kinds = []
+    while pos + 8 <= len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        kind = data[pos + 4 : pos + 8]
+        body = data[pos + 8 : pos + 8 + length]
+        crc_stored = struct.unpack(
+            ">I", data[pos + 8 + length : pos + 12 + length]
+        )[0]
+        assert binascii.crc32(kind + body) & 0xFFFFFFFF == crc_stored, (
+            f"CRC mismatch in chunk {kind!r}"
+        )
+        kinds.append(kind)
+        pos += 12 + length
+        if kind == b"IEND":
+            break
+    assert kinds and kinds[0] == b"IHDR", "first chunk must be IHDR"
+    assert kinds[-1] == b"IEND", "last chunk must be IEND"
+    assert pos == len(data), "trailing bytes after IEND"
+    return kinds
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def main():
+    if not os.path.isfile(SOURCE):
+        print(f"missing entry image: {SOURCE}", file=sys.stderr)
+        return 1
+    size, width, height = check_png(SOURCE)
+    chunks = check_chunks(SOURCE)
+    print(f"PNG chunks verified: {len(chunks)} chunks, IHDR..IEND, CRCs intact")
+    print(f"entry.png checked: PNG {width}x{height}, {size} bytes, within gate limits")
+    os.makedirs(OUT_DIR, exist_ok=True)
+    shutil.copyfile(SOURCE, DEST)
+    assert os.path.getsize(DEST) == size, "copied size mismatch"
+    digest = sha256(SOURCE)
+    assert sha256(DEST) == digest, "copied bytes mismatch"
+    print(f"wrote {DEST}: PNG {width}x{height}, {size} bytes, sha256 {digest}, verified")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
