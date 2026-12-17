@@ -86,6 +86,16 @@ def check_ihdr(path, chunks):
     return bit_depth, colour_type
 
 
+def describe_entry(size, width, height, chunks):
+    """One-line summary of the gate facts, for the run log."""
+    idat = sum(1 for kind in chunks if kind == b"IDAT")
+    palette = "palette" if b"PLTE" in chunks else "truecolour"
+    return (
+        f"square {width}x{height} {palette} PNG, {size} bytes, "
+        f"{len(chunks)} chunks with {idat} IDAT part(s)"
+    )
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -101,6 +111,7 @@ def main():
     size, width, height = check_png(SOURCE)
     chunks = check_chunks(SOURCE)
     check_ihdr(SOURCE, chunks)
+    print(describe_entry(size, width, height, chunks))
     print(f"PNG chunks verified: {len(chunks)} chunks, IHDR..IEND, CRCs intact")
     print(f"entry.png checked: PNG {width}x{height}, {size} bytes, within gate limits")
     os.makedirs(OUT_DIR, exist_ok=True)
