@@ -2,13 +2,18 @@
 """One Image: A Friendly Robot Trying to Bake Bread — make.fun entry.
 
 The entry image is entry.png beside this file: a tiny earnest round
-kitchen robot, dusted in flour with flour handprints on its cheeks and a
-crooked chef hat, balancing on one foot on a wooden stool while proudly
-hoisting a hilariously lopsided, steaming sourdough loaf bigger than
-itself. Warm 3D animated-film concept style, one clear comic idea.
+kitchen robot, dusted in flour with flour handprints and glowing cheeks
+on its glossy face screen and a squashed chef hat, balancing on one
+foot on a wooden stool while proudly hoisting like a trophy a
+hilariously lopsided, steaming sourdough loaf bigger than itself --
+one side ballooned huge and golden, the other collapsed and drooping
+sideways, flour bursting into warm window light. Warm 3D
+animated-film concept style, one clear comic idea.
 
-This program copies entry.png to /output/entry.png and verifies the
-copy byte-for-byte with sha256. Standard library only, no network.
+This program verifies entry.png against the gate (1024x1024 PNG, at
+most 1 MiB, intact chunks) and its pinned sha256, copies it to
+/output/entry.png, and verifies the copy byte-for-byte with sha256.
+Standard library only, no network.
 """
 
 import binascii
@@ -26,6 +31,10 @@ DEST = os.path.join(OUT_DIR, "entry.png")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 MAX_BYTES = 1024 * 1024
 WIDTH = HEIGHT = 1024
+EXPECTED_BYTES = 580951
+EXPECTED_SHA256 = (
+    "8d39da0bb8f0b5f1841783475c0149a6a7eed6d711a9b51a1f8fe3c0ee4104ec"
+)
 
 
 def check_png(path):
@@ -109,8 +118,12 @@ def main():
         print(f"missing entry image: {SOURCE}", file=sys.stderr)
         return 1
     size, width, height = check_png(SOURCE)
+    assert size == EXPECTED_BYTES, (
+        f"entry.png is {size} bytes (expected {EXPECTED_BYTES})"
+    )
     chunks = check_chunks(SOURCE)
     check_ihdr(SOURCE, chunks)
+    assert sha256(SOURCE) == EXPECTED_SHA256, "entry.png sha256 mismatch"
     print(describe_entry(size, width, height, chunks))
     print(f"PNG chunks verified: {len(chunks)} chunks, IHDR..IEND, CRCs intact")
     print(f"entry.png checked: PNG {width}x{height}, {size} bytes, within gate limits")
